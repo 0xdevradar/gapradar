@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { AgentBlock } from './components/AgentBlock'
 import { ErrorPanel } from './components/ErrorPanel'
 import { Header } from './components/Header'
 import type { CopyState } from './components/Header'
@@ -133,6 +134,8 @@ export default function App() {
       <RadarTable rows={rows} selectedAddress={selected ? selected.token.address : null} onSelect={setSelection} />
 
       <TokenDrawer row={selected} onClose={closeDrawer} />
+
+      <AgentBlock />
 
       <footer className="footer">
         <div className="footer__grid">

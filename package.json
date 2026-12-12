@@ -2,15 +2,21 @@
   "name": "gapradar",
   "private": true,
   "version": "0.1.0",
-  "description": "Live on-chain prices for every Coinbase-issued tokenized stock on Base, compared with the last official price.",
+  "description": "Live on-chain prices for every Coinbase-issued tokenized stock on Base, compared with the last official price. Free for people, paid per call on Base for agents.",
   "type": "module",
   "scripts": {
     "snapshot": "node scripts/fetch-tokenized-stocks.mjs",
     "dev": "node scripts/fetch-tokenized-stocks.mjs && vite",
     "build": "node scripts/fetch-tokenized-stocks.mjs && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "agent": "node scripts/agent.mjs"
   },
   "dependencies": {
+    "@x402/core": "2.34.0",
+    "@x402/evm": "2.34.0",
+    "@x402/express": "2.34.0",
+    "@x402/extensions": "2.34.0",
+    "express": "5.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -18,7 +24,9 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "@x402/fetch": "2.34.0",
     "typescript": "^5.6.3",
+    "viem": "2.58.13",
     "vite": "^5.4.11"
   },
   "engines": {

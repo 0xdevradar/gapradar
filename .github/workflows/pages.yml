@@ -7,8 +7,8 @@ on:
 
 # Vercel deploys every push. This workflow is the check that the project still
 # builds on a clean machine, which also proves the official-price snapshot
-# script runs, that the types hold, and that the live page renders the commit
-# that was pushed.
+# script runs, that the types hold, and that the live page and the paid
+# endpoint render the commit that was pushed.
 
 jobs:
   build:
@@ -44,3 +44,16 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Read the live page once this commit is deployed
         run: node scripts/screenshot.mjs https://gapradar-pi.vercel.app/ "$GITHUB_SHA"
+      # The paid endpoint must ask for payment and name the Builder Code. No
+      # payment is made here: there is no wallet key in CI.
+      - name: Ask the paid endpoint without paying
+        run: |
+          code=$(curl -s -D radar-402.headers -o radar-402.json -w "%{http_code}" -H "Accept: application/json" https://gapradar-pi.vercel.app/api/radar)
+          echo "status: $code"
+          head -c 600 radar-402.json
+          echo
+          test "$code" = "402"
+          # The payment request travels in one header, base64 encoded.
+          awk 'BEGIN { IGNORECASE = 1 } /^payment-required:/ { sub(/^[^:]*: */, ""); printf "%s", $0; folded = 1; next } folded && /^[ \t]/ { printf "%s", $0; next } { folded = 0 }' radar-402.headers | tr -d '\r' | base64 -d > radar-402.decoded
+          grep -o '"builder-code":{"info":{[^}]*}}' radar-402.decoded
+          grep -q '"a":"bc_wmsyikva"' radar-402.decoded
