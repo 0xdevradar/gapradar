@@ -3,30 +3,35 @@
 // calldata.
 //
 // Usage: node scripts/agent.mjs [calls]      default 3
-// Needs AGENT_PRIVATE_KEY in .env: a small wallet holding USDC on Base.
+// Needs .env (see .env.example): AGENT_PRIVATE_KEY is a small wallet holding
+// USDC on Base, and BUILDER_CODE is the Builder Code the calls carry.
 // Every call is a real payment. Run it only with the operator's go.
 
-import { readFileSync } from 'node:fs'
 import { x402HTTPClient, wrapFetchWithPayment, x402Client } from '@x402/fetch'
 import { ExactEvmScheme } from '@x402/evm/exact/client'
 import { BuilderCodeClientExtension, parseBuilderCodeSuffixFromCalldata } from '@x402/extensions/builder-code'
 import { privateKeyToAccount } from 'viem/accounts'
-import { BUILDER_CODE, RADAR_PATH } from '../server/config.js'
+import { BUILDER_CODE, RADAR_PATH, readDotEnvSetting } from '../server/config.js'
 
 const SITE = process.env.SITE ?? 'https://gapradar-pi.vercel.app'
 const RPC = 'https://mainnet.base.org'
 const calls = Math.max(1, Math.min(20, Number(process.argv[2] ?? 3)))
 
-const env = readFileSync(new URL('../.env', import.meta.url), 'utf8')
-const match = env.match(/^AGENT_PRIVATE_KEY=(.*)$/m)
-const privateKey = match === null ? '' : match[1].trim()
+const privateKey = readDotEnvSetting('AGENT_PRIVATE_KEY')
 if (!/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
   console.error('AGENT_PRIVATE_KEY is missing from .env, or it is not a 32-byte key.')
+  process.exit(1)
+}
+// Without the code the payment would be a Base transaction the project cannot
+// be credited for, so nothing is paid.
+if (BUILDER_CODE === '') {
+  console.error('BUILDER_CODE is missing from .env.')
   process.exit(1)
 }
 
 const signer = privateKeyToAccount(privateKey)
 console.log('agent wallet:', signer.address)
+console.log('builder code:', BUILDER_CODE)
 
 const client = new x402Client()
 client.register('eip155:*', new ExactEvmScheme(signer, { rpcUrl: RPC }))
@@ -57,9 +62,11 @@ for (let call = 1; call <= calls; call += 1) {
     console.log(
       `call ${call}: HTTP ${result.status} | payment ${result.paymentStatus} | ${Date.now() - startedAt} ms | tokens ${tokens} | generated ${body.generatedAt ?? 'none'}`,
     )
-    if (typeof header.txHash === 'string') {
-      hashes.push(header.txHash)
-      console.log(`   settled: ${header.txHash} | network ${header.network ?? ''} | payer ${header.payer ?? ''}`)
+    // The settle result names the transaction; older responses named it a hash.
+    const hash = typeof header.transaction === 'string' ? header.transaction : typeof header.txHash === 'string' ? header.txHash : null
+    if (hash !== null) {
+      hashes.push(hash)
+      console.log(`   settled: ${hash} | network ${header.network ?? ''} | payer ${(header.payer ?? '').toLowerCase()}`)
     } else {
       console.log(`   settlement header: ${JSON.stringify(header).slice(0, 700)}`)
       if (result.paymentStatus !== 'settled') console.log(`   body: ${JSON.stringify(body).slice(0, 700)}`)
@@ -82,7 +89,8 @@ for (const hash of hashes) {
     continue
   }
   const attribution = parseBuilderCodeSuffixFromCalldata(tx.input)
-  console.log(
-    `tx ${hash}: from ${tx.from} to ${tx.to} | builder code on-chain ${attribution === undefined ? 'NOT FOUND' : JSON.stringify(attribution)}`,
-  )
+  const found = attribution !== undefined && attribution.a === BUILDER_CODE
+  console.log(`tx ${hash}: builder code on-chain ${found ? attribution.a : attribution === undefined ? 'NOT FOUND' : JSON.stringify(attribution)} | all fields: ${JSON.stringify(attribution)}`)
+  const receipt = await rpc('eth_getTransactionReceipt', [hash]).catch(() => null)
+  if (receipt !== null && receipt.status !== '0x1') console.log(`tx ${hash}: receipt status ${receipt.status} (not a success)`)
 }

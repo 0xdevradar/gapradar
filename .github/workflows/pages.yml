@@ -9,10 +9,16 @@ on:
 # builds on a clean machine, which also proves the official-price snapshot
 # script runs, that the types hold, and that the live page and the paid
 # endpoint render the commit that was pushed.
+#
+# CI has no .env file, so the Builder Code comes from the repository variable
+# of the same name (the repository's Actions variables). It is not written
+# anywhere in this file or in the source.
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BUILDER_CODE: ${{ vars.BUILDER_CODE }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -23,7 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Build
-        run: npm run build
+        run: |
+          test -n "$BUILDER_CODE" || { echo "::error::BUILDER_CODE is not set as a repository variable"; exit 1; }
+          npm run build
       # After the build: the build takes the official-price snapshot that the
       # source imports, so it does not exist in a clean checkout.
       - name: Type-check
@@ -31,6 +39,8 @@ jobs:
 
   live-check:
     runs-on: ubuntu-latest
+    env:
+      BUILDER_CODE: ${{ vars.BUILDER_CODE }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -48,6 +58,7 @@ jobs:
       # payment is made here: there is no wallet key in CI.
       - name: Ask the paid endpoint without paying
         run: |
+          test -n "$BUILDER_CODE" || { echo "::error::BUILDER_CODE is not set as a repository variable"; exit 1; }
           code=$(curl -s -D radar-402.headers -o radar-402.json -w "%{http_code}" -H "Accept: application/json" https://gapradar-pi.vercel.app/api/radar)
           echo "status: $code"
           head -c 600 radar-402.json
@@ -55,6 +66,6 @@ jobs:
           test "$code" = "402"
           # The payment request travels in one header, base64 encoded.
           grep -i '^payment-required:' radar-402.headers | head -n 1 | tr -d '\r\n' | sed 's/^[^:]*: *//' | base64 -d > radar-402.decoded
-          # The Builder Code. The header is compact JSON, so the match is exact.
+          # The header is compact JSON, so the match is exact.
           tr -d ' \t\r\n' < radar-402.decoded | grep -o '"builder-code":{"info":{"a":"[^"]*"}'
-          tr -d ' \t\r\n' < radar-402.decoded | grep -q '"builder-code":{"info":{"a":"bc_wmsyikva"}'
+          tr -d ' \t\r\n' < radar-402.decoded | grep -q "\"builder-code\":{\"info\":{\"a\":\"$BUILDER_CODE\"}"

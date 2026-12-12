@@ -22,7 +22,7 @@ People read the page for free, with no wallet and no sign-in. Agents read the sa
 | Network | Base mainnet (`eip155:8453`) |
 | Asset | USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) |
 | Price | 0.01 USDC per call |
-| Builder Code | `bc_wmsyikva` |
+| Builder Code | `bc_wmsyikva`, set as the `BUILDER_CODE` environment variable (`.env` locally) |
 | Facilitator | PayAI (`https://facilitator.payai.network`) |
 | Payments go to | `0x46f0Dd464C7884dB16d0eC46F779971CfE132f99` |
 
@@ -111,12 +111,14 @@ GeckoTerminal                  ->  hourly candles for the selected token
 
 ## Run it locally
 
+Copy `.env.example` to `.env` and fill in `BUILDER_CODE`. It is the only required setting: the build and the paid endpoint both refuse to run without it, so no payment can ever be taken without the Builder Code.
+
 ```bash
 npm install
 npm run dev
 ```
 
-The paid demo agent needs `AGENT_PRIVATE_KEY=0x…` in a `.env` file: a small wallet holding USDC on Base. Each call is a real payment.
+The paid demo agent also needs `AGENT_PRIVATE_KEY=0x…` in `.env`: a small wallet holding USDC on Base. Each call is a real payment.
 
 ```bash
 npm run agent -- 3
@@ -124,7 +126,7 @@ npm run agent -- 3
 
 ## Deploy
 
-**Vercel.** Import the repository. Vercel detects Vite, builds `dist`, and deploys `api/` as functions: the proxy and the paid endpoint. Nothing else to configure and no environment variable is needed. Every push to `main` deploys again.
+**Vercel.** Import the repository. Vercel detects Vite, builds `dist`, and deploys `api/` as functions: the proxy and the paid endpoint. One environment variable is required in the project's settings: `BUILDER_CODE`. A deployment without it fails the build and the endpoint answers 503, so the previous deployment keeps serving. Every push to `main` deploys again.
 
 **Any static host.** Run `npm run build` and publish `dist`. Without the functions the page uses the official-price snapshot taken during the build, and the paid endpoint is not available.
 
@@ -134,7 +136,8 @@ npm run agent -- 3
 index.html                          page shell
 api/proxy.js                        serverless proxy for the three data sources
 api/radar.js                        the paid endpoint, served at /api/radar (api/index.js is an alias at /api)
-server/config.js                    price, network, payee, Builder Code, facilitator
+server/config.js                    price, network, payee, Builder Code, facilitator: read from .env or the environment
+server/dotenv.js                    reads .env, key by key
 server/endpoint.js                  the endpoint's app: x402 middleware and the radar route
 server/radar.js                     builds the agent snapshot from the three sources
 scripts/fetch-tokenized-stocks.mjs  takes the official-price snapshot before each build
@@ -162,7 +165,13 @@ The page depends on React 18 and Vite 5 only. The chart is hand-drawn SVG. The p
 
 ## Paid calls made so far
 
-None yet. The project's own first calls will be listed here with their transaction hashes, each one read back from Base and its Builder Code shown.
+Made by the project's own demo agent (`scripts/agent.mjs`), to prove the flow end to end. They are not customers.
+
+| # | UTC | Transaction on Base | Block | Builder Code read back from its calldata |
+|---|---|---|---|---|
+| 1 | 2026-12-12 12:36 | [0x128981b9…ab6d2b](https://basescan.org/tx/0x128981b9e37ad480265a6366c8c208759cdf49aaedef93e81d68b54b76ab6d2b) | 69443024 | `a: bc_wmsyikva`, `w: bc_kxo8ybca`, `s: [bc_wmsyikva]` |
+
+`a` is the application's Builder Code, this project's. `w` is the facilitator's own code. `s` holds the service codes, here the demo agent's. Anyone can read them from the transaction with `parseBuilderCodeSuffixFromCalldata` from `@x402/extensions/builder-code`.
 
 ## Limits
 
