@@ -1,26 +1,13 @@
-name: Deploy to GitHub Pages
+name: Build check
 
 on:
   push:
     branches: [main]
-  schedule:
-    # Rebuilds so the official-price snapshot bundled into the site stays fresh.
-    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
-# Every push is built, which doubles as a check that the project compiles.
-# Publishing needs Pages with "GitHub Actions" as the source, and a repository
-# variable named PAGES_DEPLOY set to true (Settings, Actions, Variables).
-# Without that variable only the build step runs, so Vercel-only repos are fine.
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
+# The site is deployed by Vercel from every push. This workflow is only a
+# check that the project still builds on a clean machine, which also proves
+# the official-price snapshot script runs.
 
 jobs:
   build:
@@ -36,105 +23,3 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
-      # Public data only: calls the three sources once from this runner and
-      # prints their answers, so the response shapes can be checked in the log.
-      - name: Check the data sources
-        continue-on-error: true
-        run: |
-          set +e
-          list=$(curl -s -m 25 "https://api.coinbase.com/v1/tokenized-stocks?page_size=500")
-          echo "== coinbase: keys, count, next page token"
-          echo "$list" | jq -c '{keys:keys, n:(.tokens|length), next:(.next_page_token // null)}'
-          echo "== coinbase: first record without description"
-          echo "$list" | jq -c '.tokens[0] | del(.description)'
-          echo "== coinbase: field coverage"
-          echo "$list" | jq -c '[.tokens[] | {nav:(.nav_price != null), ts:(.nav_price_updated_at != null), paused:(.paused_features != null)}] | {with_nav:(map(select(.nav))|length), with_ts:(map(select(.ts))|length), with_paused:(map(select(.paused))|length)}'
-          echo "== coinbase: tokens that publish an official price: symbol, price, updated, supply"
-          echo "$list" | jq -r '.tokens[] | select(.nav_price != null) | [.symbol, .nav_price, .nav_price_updated_at, .total_supply] | @tsv'
-          all_pairs="[]"
-          total=$(echo "$list" | jq -r '.tokens|length')
-          i=0
-          while [ "$i" -lt "$total" ]; do
-            batch=$(echo "$list" | jq -r --argjson s "$i" '.tokens[$s:$s+30][].contract_address' | paste -sd, -)
-            part=$(curl -s -m 25 "https://api.dexscreener.com/tokens/v1/base/$batch")
-            all_pairs=$(echo "$all_pairs $part" | jq -sc 'add')
-            i=$((i+30))
-          done
-          echo "== dexscreener: pairs fetched"
-          echo "$all_pairs" | jq -c 'length'
-          result=$(jq -n -c --slurpfile list <(echo "$list") --slurpfile pairs <(echo "$all_pairs") '
-            ($pairs[0]) as $p
-            | [ $list[0].tokens[] | . as $t
-                | ($t.contract_address | ascii_downcase) as $a
-                | ([ $p[] | select(.chainId=="base")
-                      | select(((.baseToken.address // "")|ascii_downcase)==$a or ((.quoteToken.address // "")|ascii_downcase)==$a) ]) as $mine
-                | { symbol:$t.symbol, address:$a, pools:($mine|length),
-                    role:(if ($mine|length)==0 then "none"
-                          elif ([ $mine[] | select(((.baseToken.address // "")|ascii_downcase)==$a)]|length)>0 then "base"
-                          else "quote" end),
-                    best:($mine | sort_by(-(.liquidity.usd // 0)) | .[0]
-                          | if . == null then null else
-                            {dex:.dexId, pair:.pairAddress, base:.baseToken.symbol, quote:.quoteToken.symbol,
-                             priceUsd:.priceUsd, priceNative:.priceNative, liq:.liquidity.usd, vol24:.volume.h24, change24:.priceChange.h24}
-                          end) } ]')
-          echo "== coverage"
-          echo "$result" | jq -c '{total:length, with_base_pool:(map(select(.role=="base"))|length), quote_only:(map(select(.role=="quote"))|length), no_pool:(map(select(.role=="none"))|length)}'
-          echo "== top 12 pools by liquidity: symbol, role, base, quote, dex, priceUsd, priceNative, liquidity, volume24h, change24h"
-          echo "$result" | jq -r 'map(select(.best != null)) | sort_by(-(.best.liq // 0)) | .[:12][] | [.symbol, .role, .best.base, .best.quote, .best.dex, .best.priceUsd, .best.priceNative, .best.liq, .best.vol24, .best.change24] | @tsv'
-          top=$(echo "$result" | jq -c 'map(select(.role=="base" and .best != null)) | sort_by(-(.best.liq // 0)) | .[0] // empty')
-          top_addr=$(echo "$top" | jq -r '.address // empty')
-          top_pool=$(echo "$top" | jq -r '.best.pair // empty')
-          echo "top base-role token: $top_addr pool: $top_pool"
-          echo "== geckoterminal: token pools endpoint, head"
-          curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/tokens/$top_addr/pools?include=base_token,quote_token&page=1" | head -c 1400
-          echo
-          echo "== geckoterminal: ohlcv of the deepest pool"
-          curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/pools/$top_pool/ohlcv/hour?aggregate=1&limit=3&currency=usd" | head -c 600
-          echo
-          quote=$(echo "$result" | jq -c 'map(select(.role=="quote" and .best != null)) | sort_by(-(.best.liq // 0)) | .[0] // empty')
-          quote_pool=$(echo "$quote" | jq -r '.best.pair // empty')
-          echo "top quote-role pool: $quote_pool"
-          echo "== geckoterminal: ohlcv with token=base for a quote-role pool"
-          curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/pools/$quote_pool/ohlcv/hour?aggregate=1&limit=3&currency=usd&token=base" | head -c 600
-          echo
-      # Opens the built site in a headless browser on this runner, which can
-      # reach the data sources, and keeps screenshots as a short-lived artifact.
-      - name: Screenshot the built site
-        if: github.event_name != 'schedule'
-        continue-on-error: true
-        run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
-          (npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &)
-          for i in $(seq 1 30); do
-            curl -s -o /dev/null http://127.0.0.1:4173/ && break
-            sleep 1
-          done
-          node scripts/screenshot.mjs http://127.0.0.1:4173/
-      - name: Upload screenshots
-        if: always() && github.event_name != 'schedule'
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: |
-            shot.png
-            shot-drawer.png
-            shot-mobile.png
-          retention-days: 1
-          if-no-files-found: ignore
-      - name: Upload the site
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    if: vars.PAGES_DEPLOY == 'true'
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
