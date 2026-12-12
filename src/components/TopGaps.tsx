@@ -1,5 +1,7 @@
 import type { RadarRow } from '../lib/types'
 import { formatCompactUsd, formatPercent } from '../lib/format'
+import { Icon } from './Icon'
+import type { IconName } from './Icon'
 
 interface Props {
   rows: RadarRow[]
@@ -54,14 +56,14 @@ export function TopGaps({ rows, onSelect }: Props) {
   return (
     <section className="gaps" aria-label="Highlights">
       {cards.map((card) => (
-        <article key={card.key} className="gaps__card">
-          <h2 className="gaps__title">{card.title}</h2>
+        <article key={card.key} className={`gaps__card gaps__card--${card.key}`}>
+          <div className="gaps__head"><h2 className="gaps__title">{card.title}</h2><span className="gaps__icon"><Icon name={({ highest: 'up', lowest: 'down', liquid: 'layers' } as Record<string, IconName>)[card.key]} /></span></div>
           <p className="gaps__note">{card.note}</p>
           <ul className="gaps__list">
-            {card.items.map((row) => (
+            {card.items.map((row, index) => (
               <li key={row.token.address}>
                 <button type="button" className="gaps__item" onClick={() => onSelect(row)}>
-                  <span className="gaps__symbol">{row.token.symbol}</span>
+                  <span className="gaps__stock"><span className="gaps__rank">0{index + 1}</span><span className="gaps__symbol">{row.token.symbol}</span></span>
                   <span className={`gaps__value ${card.tone(row)}`}>{card.value(row)}</span>
                 </button>
               </li>

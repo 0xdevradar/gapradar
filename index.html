@@ -9,6 +9,17 @@
       content="Live on-chain prices for every Coinbase-issued tokenized stock on Base, compared with the last official price. 24/7 price discovery in one table."
     />
     <meta name="theme-color" content="#0000ff" />
+    <script>
+      (() => {
+        let theme = 'system';
+        try { theme = localStorage.getItem('gapradar-theme') || 'system'; } catch {}
+        const resolved = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.style.colorScheme = resolved;
+        document.querySelector('meta[name="theme-color"]').content = resolved === 'dark' ? '#0A0B0D' : '#F7F8FA';
+      })();
+    </script>
+    <link rel="preload" href="/fonts/BaseSans-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <meta property="og:title" content="GapRadar — Tokenized stocks on Base" />
     <meta
       property="og:description"

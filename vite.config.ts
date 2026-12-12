@@ -17,6 +17,18 @@ export default defineConfig(() => {
   return {
     base: './',
     plugins: [react()],
+    // Local Vite does not host Vercel functions. Forward only the free public
+    // data proxy, so development and preview use the same real data as the site.
+    server: {
+      proxy: {
+        '/api/proxy': { target: 'https://gapradar-pi.vercel.app', changeOrigin: true },
+      },
+    },
+    preview: {
+      proxy: {
+        '/api/proxy': { target: 'https://gapradar-pi.vercel.app', changeOrigin: true },
+      },
+    },
     define: {
       // The commit a bundle was built from, so a check can tell which build is
       // live. Vercel sets the variable; elsewhere the bundle carries an empty id.

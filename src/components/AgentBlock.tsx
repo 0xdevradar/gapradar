@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AGENT_ENDPOINT, AGENT_PRICE_USDC, BUILDER_CODE, PAY_TO } from '../lib/onchain'
+import { Icon } from './Icon'
 
 // The on-chain side of the project: agents pay per call, people read for free.
 export function AgentBlock() {
@@ -10,6 +11,7 @@ export function AgentBlock() {
       await navigator.clipboard.writeText(AGENT_ENDPOINT)
     } catch {
       // Without a clipboard the address stays visible and selectable.
+      return
     }
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
@@ -18,6 +20,7 @@ export function AgentBlock() {
   return (
     <section className="agents" aria-labelledby="agents-title">
       <div>
+        <span className="eyebrow"><Icon name="code" /> PROGRAMMATIC ACCESS</span>
         <h2 className="agents__title" id="agents-title">
           For agents
         </h2>
@@ -57,8 +60,12 @@ export function AgentBlock() {
         </dl>
       </div>
       <div className="agents__call">
+        <div className="agents__terminal-head"><span><span className="terminal-dot" /> radar / api</span><span>x402</span></div>
+        <div className="agents__request"><span className="request-method">GET</span><span>/api/radar</span><span className="request-price">{AGENT_PRICE_USDC} USDC</span></div>
+        <p className="agents__response">Same radar. One JSON document.</p>
         <code className="agents__endpoint">{AGENT_ENDPOINT}</code>
         <button type="button" className="button button--small" onClick={() => void copyEndpoint()}>
+          <Icon name={copied ? 'check' : 'copy'} />
           {copied ? 'Copied' : 'Copy endpoint'}
         </button>
       </div>

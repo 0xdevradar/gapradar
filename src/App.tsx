@@ -7,6 +7,8 @@ import { RadarTable } from './components/RadarTable'
 import { RegimeBanner } from './components/RegimeBanner'
 import { TokenDrawer } from './components/TokenDrawer'
 import { TopGaps } from './components/TopGaps'
+import { MarketOverview } from './components/MarketOverview'
+import { useTheme } from './hooks/useTheme'
 import { useRadar } from './hooks/useRadar'
 import { usMarketClock } from './lib/marketClock'
 import type { MarketClock } from './lib/marketClock'
@@ -39,6 +41,7 @@ function downloadJson(text: string): void {
 }
 
 export default function App() {
+  const { theme, chooseTheme } = useTheme()
   const clock = useClock()
   const { snapshot, error, loading, refresh } = useRadar(REFRESH_MS)
   const [selection, setSelection] = useState<RadarRow | null>(null)
@@ -82,7 +85,8 @@ export default function App() {
 
   if (snapshot === null) {
     return (
-      <main className="page">
+      <main className="page" id="top">
+        <Header stockCount={0} fetchedAt={null} loading={loading} dataPath="direct" copyState={copyState} onRefresh={refresh} onCopyJson={() => void copyJson()} theme={theme} onThemeChange={chooseTheme} />
         {error ? (
           <ErrorPanel error={error} compact={false} />
         ) : (
@@ -96,7 +100,8 @@ export default function App() {
   }
 
   return (
-    <main className="page">
+    <main className="page" id="top">
+      <a className="skip-link" href="#markets">Skip to market data</a>
       <Header
         stockCount={tradingCount}
         fetchedAt={snapshot.fetchedAt}
@@ -105,7 +110,11 @@ export default function App() {
         copyState={copyState}
         onRefresh={refresh}
         onCopyJson={() => void copyJson()}
+        theme={theme}
+        onThemeChange={chooseTheme}
       />
+
+      <MarketOverview rows={rows} />
 
       <RegimeBanner
         clock={clock}
@@ -137,7 +146,8 @@ export default function App() {
 
       <AgentBlock />
 
-      <footer className="footer">
+      <footer className="footer" id="methodology">
+        <div className="section-heading"><span className="eyebrow">UNDERSTAND THE NUMBERS</span><h2>Clarity, before everything.</h2></div>
         <div className="footer__grid">
           <div>
             <h2 className="footer__title">How to read this</h2>
@@ -168,6 +178,7 @@ export default function App() {
             stocks are issued by Coinbase and available only to eligible users outside the United States.
           </p>
         </div>
+        <div className="footer__bottom"><span>GapRadar <span className="footer__separator">/</span> Built on <span className="base-square" /> Base</span><span>Independent market information. Free for people.</span></div>
       </footer>
     </main>
   )

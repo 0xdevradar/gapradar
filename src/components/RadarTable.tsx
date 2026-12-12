@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { formatAge, formatCompactUsd, formatPercent, formatUsd } from '../lib/format'
 import type { RadarRow, RowStatus } from '../lib/types'
+import { Icon } from './Icon'
 
 type SortKey =
   | 'symbol'
@@ -177,8 +178,10 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
   }
 
   return (
-    <section className="table-block" aria-label="All tokenized stocks">
+    <section className="table-block" id="markets" aria-label="All tokenized stocks">
+      <div className="table-block__heading"><div><span className="eyebrow">THE MARKET, SIDE BY SIDE</span><h2>Stock radar <span className="table-block__total">{rows.filter((row) => row.pair !== null).length}</span></h2></div><span className="table-block__live"><span className="live-dot" /> Updates every 60s</span></div>
       <div className="table-block__bar">
+        <div className="search-field"><Icon name="search" />
         <input
           type="search"
           className="table-block__search"
@@ -187,6 +190,7 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
           onChange={(event) => setQuery(event.target.value)}
           aria-label="Search a stock"
         />
+        </div>
         <div className="filters" role="group" aria-label="Filter stocks">
           {FILTERS.map((option) => {
             const count = rows.filter((row) => inFilter(row, option.id)).length
@@ -195,6 +199,7 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
                 key={option.id}
                 type="button"
                 className={filter === option.id ? 'filter is-active' : 'filter'}
+                aria-pressed={filter === option.id}
                 onClick={() => setFilter(option.id)}
               >
                 {option.label}
@@ -250,8 +255,7 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
                   }}
                 >
                   <td className="cell cell--stock">
-                    <span className="stock__symbol">{row.token.symbol}</span>
-                    <span className="stock__name">{row.token.name}</span>
+                    <span className="stock"><span className="stock__avatar" aria-hidden="true">{row.token.symbol.replace(/c$/, '').slice(0, 2)}</span><span className="stock__identity"><span className="stock__symbol">{row.token.symbol}</span><span className="stock__name">{row.token.name}</span></span></span>
                   </td>
                   <td className="cell cell--number cell--strong">{formatUsd(row.priceUsd)}</td>
                   <td className="cell cell--number cell--muted">{formatUsd(row.token.navPrice)}</td>
@@ -279,7 +283,7 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
         </table>
         {visible.length === 0 && <p className="table-block__empty">No stock matches this search.</p>}
       </div>
-      <p className="table-block__caption">
+      <p className="table-block__caption" aria-live="polite">
         Showing {visible.length} of {rows.filter((row) => inFilter(row, filter)).length} stocks. Select a row for the
         chart and details.
         {filter !== 'all' && notTrading > 0 && ` ${notTrading} more tokens are listed but have no pool yet.`}

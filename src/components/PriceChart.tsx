@@ -60,8 +60,8 @@ export function PriceChart({ candles, officialPrice }: Props) {
       >
         <defs>
           <linearGradient id="gapradar-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(0,0,255,0.20)" />
-            <stop offset="100%" stopColor="rgba(0,0,255,0)" />
+            <stop offset="0%" stopColor="var(--blue)" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="var(--blue)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {[0.25, 0.5, 0.75].map((fraction) => {
