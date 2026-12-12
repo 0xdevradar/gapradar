@@ -170,6 +170,10 @@ Made by the project's own demo agent (`scripts/agent.mjs`), to prove the flow en
 | # | UTC | Transaction on Base | Block | Builder Code read back from its calldata |
 |---|---|---|---|---|
 | 1 | 2026-12-12 12:36 | [0x128981b9…ab6d2b](https://basescan.org/tx/0x128981b9e37ad480265a6366c8c208759cdf49aaedef93e81d68b54b76ab6d2b) | 69443024 | `a: bc_wmsyikva`, `w: bc_kxo8ybca`, `s: [bc_wmsyikva]` |
+| 2 | 2026-12-12 12:58 | [0xd9a9d1f3…23dba8](https://basescan.org/tx/d9a9d1f3511b6cf589a01887ea3d1dbc08bbd437e24c017730166ac1e623dba8) | 69449756 | `a: bc_wmsyikva`, `w: bc_kxo8ybca`, `s: [bc_wmsyikva]` |
+| 3 | 2026-12-12 12:58 | [0x7edb9472…e54c05](https://basescan.org/tx/0x7edb9472a183ac760f1ca19024342bebc7bf90bcae3c72a61f71ab24b7e54c05) | 69449761 | `a: bc_wmsyikva`, `w: bc_kxo8ybca`, `s: [bc_wmsyikva]` |
+
+Three calls, 0.03 USDC in total, all with status success. The first was made on an earlier build of the endpoint; the other two on the build that reads the Builder Code from the environment.
 
 `a` is the application's Builder Code, this project's. `w` is the facilitator's own code. `s` holds the service codes, here the demo agent's. Anyone can read them from the transaction with `parseBuilderCodeSuffixFromCalldata` from `@x402/extensions/builder-code`.
 
