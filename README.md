@@ -61,7 +61,7 @@ const response = await wrapFetchWithPayment(fetch, client)(
 const radar = await response.json();
 ```
 
-`scripts/agent.mjs` in this repository is the same client as a runnable script. The first paid calls were made with it, by the project itself, to prove the flow end to end. The transaction hashes are listed at the end of this page.
+`scripts/agent.mjs` in this repository is the same client as a runnable script. The project uses it for its own first paid calls, to prove the flow end to end; they are listed at the end of this page.
 
 ### The answer
 
@@ -162,7 +162,7 @@ The page depends on React 18 and Vite 5 only. The chart is hand-drawn SVG. The p
 
 ## Paid calls made so far
 
-Added here after the first run.
+None yet. The project's own first calls will be listed here with their transaction hashes, each one read back from Base and its Builder Code shown.
 
 ## Limits
 

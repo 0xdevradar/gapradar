@@ -54,6 +54,7 @@ jobs:
           echo
           test "$code" = "402"
           # The payment request travels in one header, base64 encoded.
-          awk 'BEGIN { IGNORECASE = 1 } /^payment-required:/ { sub(/^[^:]*: */, ""); printf "%s", $0; folded = 1; next } folded && /^[ \t]/ { printf "%s", $0; next } { folded = 0 }' radar-402.headers | tr -d '\r' | base64 -d > radar-402.decoded
-          grep -o '"builder-code":{"info":{[^}]*}}' radar-402.decoded
-          grep -q '"a":"bc_wmsyikva"' radar-402.decoded
+          grep -i '^payment-required:' radar-402.headers | head -n 1 | tr -d '\r\n' | sed 's/^[^:]*: *//' | base64 -d > radar-402.decoded
+          # The Builder Code, without the spaces the server puts into its JSON.
+          tr -d ' \t\r\n' < radar-402.decoded | grep -o '"builder-code":{"info":{"a":"[^"]*"}}'
+          tr -d ' \t\r\n' < radar-402.decoded | grep -q '"a":"bc_wmsyikva"'

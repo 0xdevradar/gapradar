@@ -20,6 +20,8 @@ const resourceServer = new x402ResourceServer(facilitator).register(NETWORK, new
 
 const app = express()
 app.disable('x-powered-by')
+// Behind the hosting proxy, so the request is read as the https call it is.
+app.set('trust proxy', 1)
 
 // The app has one route. A serverless host serves a function file under the
 // path of its name, and mounts it with that path, so a request can arrive as
