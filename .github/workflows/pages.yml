@@ -33,6 +33,38 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      # Public data only: calls the three sources once from this runner and
+      # prints their answers, so the response shapes can be checked in the log.
+      - name: Check the data sources
+        continue-on-error: true
+        run: |
+          set +e
+          origin="Origin: https://finalperson.github.io"
+          headers() { tr -d '\r' | grep -i -E '^HTTP|access-control-allow-origin|content-type'; }
+          echo "== coinbase: headers"
+          curl -s -m 20 -o /dev/null -D - -H "$origin" "https://api.coinbase.com/v1/tokenized-stocks" | headers
+          body=$(curl -s -m 20 "https://api.coinbase.com/v1/tokenized-stocks")
+          echo "== coinbase: head"
+          echo "$body" | head -c 900
+          echo
+          echo "== coinbase: wrapper and count"
+          echo "$body" | jq -c 'if type=="array" then {root:"array", n:length} else {keys:keys, n:((.tokens // .data // [])|length)} end'
+          first=$(echo "$body" | jq -r '(.tokens // .data // .) | if type=="array" then .[0] else empty end | .contract_address // empty')
+          echo "first token address: $first"
+          echo "== dexscreener: headers"
+          curl -s -m 20 -o /dev/null -D - -H "$origin" "https://api.dexscreener.com/tokens/v1/base/$first" | headers
+          pairs=$(curl -s -m 20 "https://api.dexscreener.com/tokens/v1/base/$first")
+          echo "== dexscreener: base pairs of the first token"
+          echo "$pairs" | jq -c --arg a "$first" '[.[] | select(.chainId=="base" and ((.baseToken.address // "")|ascii_downcase)==($a|ascii_downcase))] | {n:length, best:(sort_by(-(.liquidity.usd // 0))[0] | {dexId, pairAddress, priceUsd, liquidity:.liquidity.usd, volume24:.volume.h24, symbol:.baseToken.symbol})}'
+          pool=$(echo "$pairs" | jq -r --arg a "$first" '[.[] | select(.chainId=="base" and ((.baseToken.address // "")|ascii_downcase)==($a|ascii_downcase))] | sort_by(-(.liquidity.usd // 0))[0].pairAddress // empty')
+          echo "== geckoterminal: pools for the first token"
+          curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/tokens/$first/pools?include=base_token,quote_token&page=1" | head -c 900
+          echo
+          echo "== geckoterminal: ohlcv headers"
+          curl -s -m 20 -o /dev/null -D - -H "$origin" "https://api.geckoterminal.com/api/v2/networks/base/pools/$pool/ohlcv/hour?aggregate=1&limit=3&currency=usd" | headers
+          echo "== geckoterminal: ohlcv body"
+          curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/pools/$pool/ohlcv/hour?aggregate=1&limit=3&currency=usd" | head -c 900
+          echo
       - name: Upload the site
         uses: actions/upload-pages-artifact@v3
         with:
