@@ -97,6 +97,31 @@ jobs:
           echo "== geckoterminal: ohlcv with token=base for a quote-role pool"
           curl -s -m 20 "https://api.geckoterminal.com/api/v2/networks/base/pools/$quote_pool/ohlcv/hour?aggregate=1&limit=3&currency=usd&token=base" | head -c 600
           echo
+      # Opens the built site in a headless browser on this runner, which can
+      # reach the data sources, and keeps screenshots as a short-lived artifact.
+      - name: Screenshot the built site
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          (npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &)
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://127.0.0.1:4173/ && break
+            sleep 1
+          done
+          node scripts/screenshot.mjs http://127.0.0.1:4173/
+      - name: Upload screenshots
+        if: always() && github.event_name != 'schedule'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            shot.png
+            shot-drawer.png
+            shot-mobile.png
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Upload the site
         uses: actions/upload-pages-artifact@v3
         with:

@@ -75,7 +75,10 @@ async function fetchViaProxy(url: string, timeoutMs: number): Promise<unknown> {
   try {
     const target = `api/proxy?url=${encodeURIComponent(url)}`
     const response = await fetch(target, { signal: request.signal, headers: { Accept: 'application/json' } })
-    if (response.status === 404 || response.status === 405) {
+    const contentType = response.headers.get('content-type') ?? ''
+    // A real proxy answers with JSON. Anything else, a 404 or a host that
+    // serves the page shell for every path, means no proxy is available.
+    if (response.status === 404 || response.status === 405 || !contentType.includes('json')) {
       proxyUsable = false
       dataPath = 'direct'
       throw new FetchError('Proxy route is not available on this host', url, response.status)
