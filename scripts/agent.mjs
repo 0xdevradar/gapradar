@@ -69,12 +69,20 @@ for (let call = 1; call <= calls; call += 1) {
   }
 }
 
+// A settlement is returned as soon as it is broadcast, so the public node can
+// need a few seconds before it knows the transaction.
 for (const hash of hashes) {
-  const tx = await rpc('eth_getTransactionByHash', [hash]).catch((error) => ({ error: error.message }))
+  let tx = null
+  for (let attempt = 0; attempt < 8 && tx === null; attempt += 1) {
+    tx = await rpc('eth_getTransactionByHash', [hash]).catch((error) => ({ error: error.message }))
+    if (tx === null) await new Promise((resolve) => setTimeout(resolve, 5000))
+  }
   if (tx === null || tx.error !== undefined || tx.input === undefined) {
-    console.log(`tx ${hash}: not readable yet (${tx === null ? 'not found' : (tx.error ?? 'no calldata')})`)
+    console.log(`tx ${hash}: not readable (${tx === null ? 'not found after 40 s' : (tx.error ?? 'no calldata')})`)
     continue
   }
   const attribution = parseBuilderCodeSuffixFromCalldata(tx.input)
-  console.log(`tx ${hash}: builder code on-chain ${attribution === undefined ? 'NOT FOUND' : JSON.stringify(attribution)}`)
+  console.log(
+    `tx ${hash}: from ${tx.from} to ${tx.to} | builder code on-chain ${attribution === undefined ? 'NOT FOUND' : JSON.stringify(attribution)}`,
+  )
 }

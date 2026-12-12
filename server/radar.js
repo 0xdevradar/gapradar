@@ -15,7 +15,7 @@ const THIN_LIQUIDITY_USD = 10000
 // A snapshot is built at most this often. Paid calls share it.
 const CACHE_MS = 20000
 
-const cache = { at: 0, body: null }
+const cache = { at: 0, body: null, pending: null }
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -168,7 +168,7 @@ async function loadPairs(addresses) {
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => worker()))
   if (failed > 0 && pairs.size === 0) throw new Error('The price feed could not be read.')
-  return pairs
+  return { pairs, failedBatches: failed, batches: batches.length }
 }
 
 // Only a transfer pause stops trading. The issuer publishes pauses as feature
@@ -194,7 +194,7 @@ function classify(token, pair, gap) {
 
 async function buildSnapshot() {
   const tokens = await loadTokens()
-  const pairs = await loadPairs(tokens.map((token) => token.address))
+  const { pairs, failedBatches, batches } = await loadPairs(tokens.map((token) => token.address))
 
   const rows = []
   for (const token of tokens) {
@@ -226,6 +226,9 @@ async function buildSnapshot() {
       listed: tokens.length,
       trading: rows.length,
       withOfficialPrice: rows.filter((row) => row.token.navPrice !== null).length,
+      // Not zero when some price batches failed, so some pools may be missing.
+      priceBatchesFailed: failedBatches,
+      priceBatches: batches,
     },
     // The same fields as the Copy JSON button, plus the pool.
     tokens: rows.map((row) => ({
@@ -247,16 +250,26 @@ async function buildSnapshot() {
   }
 }
 
-// A fresh snapshot is built at most once per cache period. If the sources fail
-// and an older snapshot exists, that one is served with its own time, so a
-// paid call still gets data.
+// A fresh snapshot is built at most once per cache period, and one build runs
+// at a time: callers that arrive meanwhile share it, so a burst of paid calls
+// stays inside the rate limits of the sources. If the sources fail and an older
+// snapshot exists, that one is served with its own time, so a paid call still
+// gets data and can see that it is old.
 export async function getRadar() {
   if (cache.body !== null && Date.now() - cache.at < CACHE_MS) return cache.body
+  if (cache.pending === null) {
+    cache.pending = buildSnapshot()
+      .then((body) => {
+        cache.at = Date.now()
+        cache.body = body
+        return body
+      })
+      .finally(() => {
+        cache.pending = null
+      })
+  }
   try {
-    const body = await buildSnapshot()
-    cache.at = Date.now()
-    cache.body = body
-    return body
+    return await cache.pending
   } catch (error) {
     if (cache.body !== null) return { ...cache.body, stale: true }
     throw error

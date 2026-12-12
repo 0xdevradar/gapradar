@@ -70,7 +70,7 @@ const radar = await response.json();
   "generatedAt": "2026-12-12T10:40:00.000Z",
   "network": "eip155:8453",
   "builderCode": "bc_wmsyikva",
-  "counts": { "listed": 498, "trading": 56, "withOfficialPrice": 13 },
+  "counts": { "listed": 498, "trading": 56, "withOfficialPrice": 13, "priceBatchesFailed": 0, "priceBatches": 17 },
   "tokens": [
     {
       "symbol": "MSTRc",
@@ -92,7 +92,7 @@ const radar = await response.json();
 }
 ```
 
-`tokens` holds every token that has a pool, widest gap first. `status` is one of `premium`, `discount`, `flat` (within ±0.5 % of the official price), `thin` (under $10,000 of liquidity) and `no-nav` (no official price is published). `generatedAt` is the time of the snapshot. If the data sources failed, the last snapshot is served with `stale: true`.
+`tokens` holds every token that has a pool, widest gap first. `status` is one of `premium`, `discount`, `flat` (within ±0.5 % of the official price), `thin` (under $10,000 of liquidity) and `no-nav` (no official price is published). `generatedAt` is the time of the snapshot. `counts.priceBatchesFailed` is not zero when some price requests failed, so some pools can be missing. If the data sources failed and an older snapshot was served, it carries `stale: true`.
 
 ## How it works
 
@@ -133,8 +133,9 @@ npm run agent -- 3
 ```
 index.html                          page shell
 api/proxy.js                        serverless proxy for the three data sources
-api/index.js                        the paid endpoint: x402 middleware and the radar route
+api/radar.js                        the paid endpoint, served at /api/radar (api/index.js is an alias at /api)
 server/config.js                    price, network, payee, Builder Code, facilitator
+server/endpoint.js                  the endpoint's app: x402 middleware and the radar route
 server/radar.js                     builds the agent snapshot from the three sources
 scripts/fetch-tokenized-stocks.mjs  takes the official-price snapshot before each build
 scripts/agent.mjs                   the demo agent: pays on Base and checks the calldata
