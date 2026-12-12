@@ -46,6 +46,7 @@ export default function App() {
   const rows = snapshot ? snapshot.rows : []
   // Keep the open token in step with every refresh.
   const selected = selection ? (rows.find((row) => row.token.address === selection.token.address) ?? selection) : null
+  const tradingCount = rows.filter((row) => row.pair !== null).length
 
   useEffect(() => {
     if (selection === null) return
@@ -96,7 +97,7 @@ export default function App() {
   return (
     <main className="page">
       <Header
-        stockCount={rows.length}
+        stockCount={tradingCount}
         fetchedAt={snapshot.fetchedAt}
         loading={loading}
         dataPath={snapshot.dataPath}
@@ -105,7 +106,12 @@ export default function App() {
         onCopyJson={() => void copyJson()}
       />
 
-      <RegimeBanner clock={clock} medianNavAgeMs={medianNavAgeMs(rows)} />
+      <RegimeBanner
+        clock={clock}
+        medianNavAgeMs={medianNavAgeMs(rows)}
+        officialSource={snapshot.officialSource}
+        snapshotAt={snapshot.snapshotAt}
+      />
 
       {error && <ErrorPanel error={error} compact />}
 

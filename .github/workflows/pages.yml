@@ -3,6 +3,9 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    # Rebuilds so the official-price snapshot bundled into the site stays fresh.
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 # Every push is built, which doubles as a check that the project compiles.
@@ -46,6 +49,8 @@ jobs:
           echo "$list" | jq -c '.tokens[0] | del(.description)'
           echo "== coinbase: field coverage"
           echo "$list" | jq -c '[.tokens[] | {nav:(.nav_price != null), ts:(.nav_price_updated_at != null), paused:(.paused_features != null)}] | {with_nav:(map(select(.nav))|length), with_ts:(map(select(.ts))|length), with_paused:(map(select(.paused))|length)}'
+          echo "== coinbase: tokens that publish an official price: symbol, price, updated, supply"
+          echo "$list" | jq -r '.tokens[] | select(.nav_price != null) | [.symbol, .nav_price, .nav_price_updated_at, .total_supply] | @tsv'
           all_pairs="[]"
           total=$(echo "$list" | jq -r '.tokens|length')
           i=0

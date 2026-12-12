@@ -8,16 +8,18 @@ export interface CandleState {
   error: string | null
 }
 
-// Loads hourly candles for the selected token. One request per selection, so
-// the chart source's public rate limit is never in play.
+const IDLE: CandleState = { candles: [], loading: false, error: null }
+
+// Loads hourly candles for the selected token. Usually one request per
+// selection, so the chart source's public rate limit is never in play.
 export function useCandles(row: RadarRow | null): CandleState {
-  const [state, setState] = useState<CandleState>({ candles: [], loading: false, error: null })
+  const [state, setState] = useState<CandleState>(IDLE)
   const tokenAddress = row ? row.token.address : null
-  const fallbackPool = row && row.pair && row.pair.pairAddress !== '' ? row.pair.pairAddress : null
+  const pairPool = row && row.pair && row.pair.pairAddress !== '' ? row.pair.pairAddress : null
 
   useEffect(() => {
     if (tokenAddress === null) {
-      setState({ candles: [], loading: false, error: null })
+      setState(IDLE)
       return
     }
 
@@ -26,19 +28,25 @@ export function useCandles(row: RadarRow | null): CandleState {
 
     async function run(): Promise<void> {
       try {
-        let pool = fallbackPool
-        try {
-          pool = (await findPoolAddress(tokenAddress)) ?? fallbackPool
-        } catch {
-          pool = fallbackPool
+        // The deepest pool known to the price feed is normally indexed by the
+        // chart feed under the same address; otherwise look the token up.
+        let candles: Candle[] = []
+        if (pairPool !== null) {
+          try {
+            candles = await loadCandles(pairPool)
+          } catch {
+            candles = []
+          }
         }
-        if (pool === null) throw new Error('No on-chain pool is indexed for this token yet.')
-        const candles = await loadCandles(pool)
+        if (candles.length < 2) {
+          const pool = await findPoolAddress(tokenAddress)
+          if (pool !== null) candles = await loadCandles(pool)
+        }
         if (cancelled) return
         setState({
           candles,
           loading: false,
-          error: candles.length < 2 ? 'The price feed has no candles for this pool yet.' : null,
+          error: candles.length < 2 ? 'The price feed has no candles for this token yet.' : null,
         })
       } catch (cause) {
         if (cancelled) return
@@ -50,7 +58,7 @@ export function useCandles(row: RadarRow | null): CandleState {
     return () => {
       cancelled = true
     }
-  }, [tokenAddress, fallbackPool])
+  }, [tokenAddress, pairPool])
 
   return state
 }

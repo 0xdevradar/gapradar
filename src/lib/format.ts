@@ -49,11 +49,11 @@ export function formatAge(ms: number | null): string {
 }
 
 export function formatUtcTime(ms: number): string {
-  return `${utcTime.format(new Date(ms))} UTC`
+  return Number.isFinite(ms) ? `${utcTime.format(new Date(ms))} UTC` : MISSING
 }
 
 export function formatUtcDayTime(ms: number): string {
-  return `${utcDayTime.format(new Date(ms))} UTC`
+  return Number.isFinite(ms) ? `${utcDayTime.format(new Date(ms))} UTC` : MISSING
 }
 
 export function formatMultiplier(value: number | null): string {

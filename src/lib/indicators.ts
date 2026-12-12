@@ -55,3 +55,20 @@ export function trailing24h(candles: Candle[]): RollingStats {
     changePct: first > 0 ? ((last - first) / first) * 100 : null,
   }
 }
+
+// Change from the price at a past moment to the latest candle. The candle
+// that opens at that moment supplies the starting price. Returns null when the
+// history does not reach back that far.
+export function changeSince(candles: Candle[], sinceTime: number): number | null {
+  if (!Number.isFinite(sinceTime) || candles.length < 2) return null
+  let base: Candle | null = null
+  for (const candle of candles) {
+    if (candle.time > sinceTime) break
+    base = candle
+  }
+  // An hourly candle that started up to an hour early still covers the moment.
+  if (base === null || base.time < sinceTime - 3600000) return null
+  const reference = base.time === sinceTime ? base.open : base.close
+  const last = candles[candles.length - 1].close
+  return reference > 0 ? ((last - reference) / reference) * 100 : null
+}

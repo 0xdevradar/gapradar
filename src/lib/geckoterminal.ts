@@ -59,16 +59,19 @@ export async function findPoolAddress(tokenAddress: string): Promise<string | nu
     for (const pool of payload.data) {
       if (!isRecord(pool)) continue
       const attributes = isRecord(pool.attributes) ? pool.attributes : {}
+      // A pool "id" carries a network prefix ("base_0x..."); the address does not.
+      const rawAddress = attributes.address
+      if (typeof rawAddress !== 'string') continue
+      const address = rawAddress.toLowerCase()
+      if (!/^0x[0-9a-f]{40}$/.test(address)) continue
       const relationships = isRecord(pool.relationships) ? pool.relationships : {}
       const baseToken = isRecord(relationships.base_token) ? relationships.base_token : {}
       const baseData = isRecord(baseToken.data) ? baseToken.data : {}
       const baseId = typeof baseData.id === 'string' ? baseData.id.toLowerCase() : ''
-      if (baseId !== token) continue
-      const address = (typeof pool.id === 'string' ? pool.id : attributes.address)
-      if (typeof address !== 'string' || address === '') continue
+      if (baseId !== token && !baseId.endsWith(token)) continue
       const reserve = toNumber(attributes.reserve_in_usd)
       if (bestAddress === null || reserve > bestReserve) {
-        bestAddress = address.toLowerCase()
+        bestAddress = address
         bestReserve = reserve
       }
     }

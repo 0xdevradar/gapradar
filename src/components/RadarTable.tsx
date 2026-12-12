@@ -13,7 +13,7 @@ type SortKey =
   | 'volume'
   | 'liquidity'
 type SortDirection = 'asc' | 'desc'
-type Filter = 'all' | 'premium' | 'discount' | 'flat' | 'thin' | 'no-pool'
+type Filter = 'trading' | 'premium' | 'discount' | 'flat' | 'no-official' | 'all'
 
 interface Column {
   key: SortKey
@@ -81,13 +81,21 @@ const COLUMNS: Column[] = [
 ]
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'all', label: 'All' },
+  { id: 'trading', label: 'Trading' },
   { id: 'premium', label: 'Above official' },
   { id: 'discount', label: 'Below official' },
   { id: 'flat', label: 'In line' },
-  { id: 'thin', label: 'Thin' },
-  { id: 'no-pool', label: 'No pool' },
+  { id: 'no-official', label: 'No official price' },
+  { id: 'all', label: 'Everything' },
 ]
+
+// Most listed tokens have no pool yet, so the table starts on the ones that trade.
+function inFilter(row: RadarRow, filter: Filter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'trading') return row.pair !== null
+  if (filter === 'no-official') return row.pair !== null && row.status === 'no-nav'
+  return row.status === filter
+}
 
 const STATUS_LABEL: Record<RowStatus, string> = {
   premium: 'Above official',
@@ -129,14 +137,14 @@ function tone(value: number | null): string {
 
 export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>('trading')
   const [sortKey, setSortKey] = useState<SortKey>('gap')
   const [direction, setDirection] = useState<SortDirection>('desc')
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
     const filtered = rows.filter((row) => {
-      if (filter !== 'all' && row.status !== filter) return false
+      if (!inFilter(row, filter)) return false
       if (needle === '') return true
       return row.token.symbol.toLowerCase().includes(needle) || row.token.name.toLowerCase().includes(needle)
     })
@@ -156,6 +164,8 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
       return direction === 'asc' ? left - right : right - left
     })
   }, [rows, query, filter, sortKey, direction])
+
+  const notTrading = rows.filter((row) => row.pair === null).length
 
   function toggleSort(key: SortKey): void {
     if (key === sortKey) {
@@ -179,7 +189,7 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
         />
         <div className="filters" role="group" aria-label="Filter stocks">
           {FILTERS.map((option) => {
-            const count = option.id === 'all' ? rows.length : rows.filter((row) => row.status === option.id).length
+            const count = rows.filter((row) => inFilter(row, option.id)).length
             return (
               <button
                 key={option.id}
@@ -270,7 +280,9 @@ export function RadarTable({ rows, selectedAddress, onSelect }: Props) {
         {visible.length === 0 && <p className="table-block__empty">No stock matches this search.</p>}
       </div>
       <p className="table-block__caption">
-        Showing {visible.length} of {rows.length} stocks. Select a row for the chart and details.
+        Showing {visible.length} of {rows.filter((row) => inFilter(row, filter)).length} stocks. Select a row for the
+        chart and details.
+        {filter !== 'all' && notTrading > 0 && ` ${notTrading} more tokens are listed but have no pool yet.`}
       </p>
     </section>
   )

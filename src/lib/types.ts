@@ -56,10 +56,16 @@ export type Regime = 'regular' | 'pre' | 'post' | 'weekend' | 'closed'
 
 export type DataPath = 'direct' | 'proxy'
 
+export type OfficialPriceSource = 'live' | 'snapshot'
+
 export interface RadarSnapshot {
   rows: RadarRow[]
   fetchedAt: number
   dataPath: DataPath
+  /** Whether official prices were read live or came from the build snapshot. */
+  officialSource: OfficialPriceSource
+  /** When the build snapshot was taken, in epoch milliseconds. */
+  snapshotAt: number | null
   warnings: string[]
 }
 

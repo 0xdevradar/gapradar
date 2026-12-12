@@ -47,15 +47,23 @@ export function buildRows(tokens: TokenizedStock[], pairs: Map<string, DexPair>)
 }
 
 export async function loadRadar(): Promise<RadarSnapshot> {
-  const tokens = await loadTokenizedStocks()
+  const list = await loadTokenizedStocks()
+  const tokens = list.tokens
   if (tokens.length === 0) throw new Error('The tokenized stocks endpoint returned no tokens.')
   const result = await loadPairs(tokens)
   return {
     rows: buildRows(tokens, result.pairs),
     fetchedAt: Date.now(),
     dataPath: getDataPath(),
+    officialSource: list.source,
+    snapshotAt: list.snapshotAt,
     warnings: result.warnings,
   }
+}
+
+// Most listed tokens have no pool yet; these are the ones that really trade.
+export function isTrading(row: RadarRow): boolean {
+  return row.pair !== null
 }
 
 export function medianNavAgeMs(rows: RadarRow[]): number | null {

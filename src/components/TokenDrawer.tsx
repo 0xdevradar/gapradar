@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useCandles } from '../hooks/useCandles'
 import { formatAge, formatCompactUsd, formatMultiplier, formatPercent, formatUtcDayTime, formatUsd } from '../lib/format'
-import { ema, rsi, trailing24h } from '../lib/indicators'
+import { changeSince, ema, rsi, trailing24h } from '../lib/indicators'
+import { lastRegularClose } from '../lib/marketClock'
 import { transfersPaused } from '../lib/radar'
 import type { RadarRow } from '../lib/types'
 import { PriceChart } from './PriceChart'
@@ -30,6 +31,7 @@ export function TokenDrawer({ row, onClose }: Props) {
   const { candles, loading: chartLoading, error: chartError } = useCandles(row)
   const [addressCopied, setAddressCopied] = useState(false)
 
+  const closeTime = useMemo(() => lastRegularClose(), [])
   const derived = useMemo(() => {
     const closes = candles.map((candle) => candle.close)
     const fast = ema(closes, 20)
@@ -38,8 +40,10 @@ export function TokenDrawer({ row, onClose }: Props) {
       rsi: rsi(closes),
       rising: fast !== null && slow !== null ? fast >= slow : null,
       rolling: trailing24h(candles),
+      // Works for every trading token, including those with no official price.
+      sinceClose: changeSince(candles, closeTime),
     }
-  }, [candles])
+  }, [candles, closeTime])
 
   if (row === null) return null
 
@@ -55,6 +59,11 @@ export function TokenDrawer({ row, onClose }: Props) {
     {
       label: 'Official price updated',
       value: token.navUpdatedAt === null ? '—' : formatUtcDayTime(token.navUpdatedAt),
+    },
+    {
+      label: `Since Wall Street closed (${formatUtcDayTime(closeTime)})`,
+      value: formatPercent(derived.sinceClose),
+      tone: gapTone(derived.sinceClose),
     },
     { label: 'RSI (14, hourly)', value: derived.rsi === null ? '—' : derived.rsi.toFixed(1) },
     {
@@ -149,8 +158,8 @@ export function TokenDrawer({ row, onClose }: Props) {
           )}
           {!transfersPaused(token) && routinePauses.length > 0 && (
             <p className="drawer__hint">
-              The issuer has paused {routinePauses.join(', ')}. Mint and redeem pauses are routine outside market
-              hours and do not block on-chain trading.
+              The issuer has some token functions paused right now. Pauses on creating or redeeming tokens are
+              routine outside market hours and do not block on-chain trading.
             </p>
           )}
           <p className="drawer__disclaimer">
