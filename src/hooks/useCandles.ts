@@ -23,6 +23,10 @@ export function useCandles(row: RadarRow | null): CandleState {
       return
     }
 
+    // The address as it is after the check above. The function below is a
+    // declaration, which TypeScript does not let carry the narrowing along.
+    const address: string = tokenAddress
+
     let cancelled = false
     setState({ candles: [], loading: true, error: null })
 
@@ -39,7 +43,7 @@ export function useCandles(row: RadarRow | null): CandleState {
           }
         }
         if (candles.length < 2) {
-          const pool = await findPoolAddress(tokenAddress)
+          const pool = await findPoolAddress(address)
           if (pool !== null) candles = await loadCandles(pool)
         }
         if (cancelled) return
