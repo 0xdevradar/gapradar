@@ -17,11 +17,37 @@ export class FetchError extends Error {
 // The page calls the public data sources straight from the browser. If a source
 // does not allow browser calls, the request is retried through the serverless
 // proxy bundled in /api (works on Vercel; absent on static-only hosts).
-let dataPath: DataPath = 'direct'
+//
+// The working route is remembered per source, not for the whole page. Once one
+// source needs the proxy, the others keep their direct path, which is faster
+// and keeps each visitor inside the public rate limits on their own address.
+// The issuer's endpoint sends no CORS header, so a browser call to it can
+// never succeed: it starts with the proxy.
+const PROXY_FIRST_HOSTS = new Set(['api.coinbase.com'])
+
+const routes = new Map<string, DataPath>()
 let proxyUsable = true
+// Route of the latest successful request. Once the table has loaded, that is
+// the route of the price feed.
+let dataPath: DataPath = 'direct'
 
 export function getDataPath(): DataPath {
   return dataPath
+}
+
+function hostOf(url: string): string {
+  return new URL(url).host
+}
+
+function rememberRoute(url: string, route: DataPath): void {
+  routes.set(hostOf(url), route)
+  dataPath = route
+}
+
+function startRoute(url: string): DataPath {
+  const known = routes.get(hostOf(url))
+  if (known !== undefined) return known
+  return proxyUsable && PROXY_FIRST_HOSTS.has(hostOf(url)) ? 'proxy' : 'direct'
 }
 
 interface TimedRequest {
@@ -64,7 +90,9 @@ async function fetchDirect(url: string, timeoutMs: number): Promise<unknown> {
   const request = timedRequest(timeoutMs)
   try {
     const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' } })
-    return await readJson(response, url, '(direct)')
+    const payload = await readJson(response, url, '(direct)')
+    rememberRoute(url, 'direct')
+    return payload
   } finally {
     request.done()
   }
@@ -80,18 +108,27 @@ async function fetchViaProxy(url: string, timeoutMs: number): Promise<unknown> {
     // serves the page shell for every path, means no proxy is available.
     if (response.status === 404 || response.status === 405 || !contentType.includes('json')) {
       proxyUsable = false
-      dataPath = 'direct'
       throw new FetchError('Proxy route is not available on this host', url, response.status)
     }
-    dataPath = 'proxy'
-    return await readJson(response, url, '(via proxy)')
+    const payload = await readJson(response, url, '(via proxy)')
+    rememberRoute(url, 'proxy')
+    return payload
   } finally {
     request.done()
   }
 }
 
 export async function fetchJson(url: string, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<unknown> {
-  if (dataPath === 'proxy') return fetchViaProxy(url, timeoutMs)
+  if (startRoute(url) === 'proxy') {
+    try {
+      return await fetchViaProxy(url, timeoutMs)
+    } catch (proxyError) {
+      // An answer from upstream is a real result. Only a missing proxy route
+      // is worth a second attempt, straight from the browser.
+      if (proxyUsable) throw proxyError
+      return await fetchDirect(url, timeoutMs)
+    }
+  }
   try {
     return await fetchDirect(url, timeoutMs)
   } catch (directError) {
@@ -102,7 +139,8 @@ export async function fetchJson(url: string, timeoutMs: number = DEFAULT_TIMEOUT
     try {
       return await fetchViaProxy(url, timeoutMs)
     } catch (proxyError) {
-      throw proxyError instanceof FetchError && proxyError.status === 404 ? directError : proxyError
+      // When the proxy turns out to be missing, the browser error is the cause.
+      throw proxyUsable ? proxyError : directError
     }
   }
 }

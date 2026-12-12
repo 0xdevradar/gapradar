@@ -5,9 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The site is deployed by Vercel from every push. This workflow is only a
-# check that the project still builds on a clean machine, which also proves
-# the official-price snapshot script runs.
+# Vercel deploys every push. This workflow is the check that the project still
+# builds on a clean machine, which also proves the official-price snapshot
+# script runs, that the types hold, and that the live page renders the commit
+# that was pushed.
 
 jobs:
   build:
@@ -23,3 +24,23 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      # After the build: the build takes the official-price snapshot that the
+      # source imports, so it does not exist in a clean checkout.
+      - name: Type-check
+        run: npx tsc --noEmit
+
+  live-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Read the live page once this commit is deployed
+        run: node scripts/screenshot.mjs https://gapradar-pi.vercel.app/ "$GITHUB_SHA"

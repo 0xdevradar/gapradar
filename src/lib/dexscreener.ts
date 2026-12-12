@@ -4,6 +4,16 @@ import type { DexPair, TokenizedStock } from './types'
 const BASE_URL = 'https://api.dexscreener.com'
 const CHAIN_ID = 'base'
 const BATCH_SIZE = 30
+// A few requests at a time. One after another makes the table wait; all at
+// once is how a single visitor trips the feed's per-minute limit.
+const CONCURRENCY = 6
+// Most listed tokens have no pool yet. Once a complete scan has found the ones
+// that do, later refreshes ask only about them. The full list is scanned again
+// after this long, so a new pool shows up within minutes.
+const FULL_SCAN_MS = 10 * 60 * 1000
+
+let knownPoolAddresses: string[] = []
+let lastFullScanAt = 0
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -63,36 +73,73 @@ function wait(ms: number): Promise<void> {
   })
 }
 
+function batchesOf(addresses: string[]): string[][] {
+  const batches: string[][] = []
+  for (let start = 0; start < addresses.length; start += BATCH_SIZE) {
+    batches.push(addresses.slice(start, start + BATCH_SIZE))
+  }
+  return batches
+}
+
 export interface PairResult {
   pairs: Map<string, DexPair>
   warnings: string[]
 }
 
 export async function loadPairs(tokens: TokenizedStock[]): Promise<PairResult> {
+  const addresses = tokens.map((token) => token.address)
+  const listed = new Set(addresses)
+  const trading = knownPoolAddresses.filter((address) => listed.has(address))
+  const fullScanDue = trading.length === 0 || Date.now() - lastFullScanAt >= FULL_SCAN_MS
+  const batches = fullScanDue ? batchesOf(addresses) : batchesOf(trading)
+
   const pairs = new Map<string, DexPair>()
   const warnings: string[] = []
-  const addresses = tokens.map((token) => token.address)
-  for (let start = 0; start < addresses.length; start += BATCH_SIZE) {
-    const batch = addresses.slice(start, start + BATCH_SIZE)
+  let nextBatch = 0
+  let failedBatches = 0
+
+  async function loadBatch(batch: string[]): Promise<void> {
     try {
       const payload = await fetchJson(`${BASE_URL}/tokens/v1/${CHAIN_ID}/${batch.join(',')}`)
       if (!Array.isArray(payload)) {
+        failedBatches += 1
         warnings.push(`The price feed sent an unexpected response for ${batch.length} tokens.`)
-      } else {
-        for (const raw of payload) {
-          if (!isRecord(raw)) continue
-          const pair = normalizePair(raw)
-          if (!pair) continue
-          const current = pairs.get(pair.baseAddress)
-          if (!current || pairScore(pair) > pairScore(current)) pairs.set(pair.baseAddress, pair)
-        }
+        return
+      }
+      for (const raw of payload) {
+        if (!isRecord(raw)) continue
+        const pair = normalizePair(raw)
+        if (!pair) continue
+        const current = pairs.get(pair.baseAddress)
+        if (!current || pairScore(pair) > pairScore(current)) pairs.set(pair.baseAddress, pair)
       }
     } catch (error) {
+      failedBatches += 1
       warnings.push(
         `The price feed failed for ${batch.length} tokens: ${error instanceof Error ? error.message : String(error)}`,
       )
+    } finally {
+      // Pacing between requests, held by every worker.
+      await wait(150)
     }
-    if (start + BATCH_SIZE < addresses.length) await wait(150)
+  }
+
+  // Each worker takes the next batch nobody has claimed yet.
+  async function worker(): Promise<void> {
+    while (nextBatch < batches.length) {
+      const batch = batches[nextBatch]
+      nextBatch += 1
+      await loadBatch(batch)
+    }
+  }
+  const workers = Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => worker())
+  await Promise.all(workers)
+
+  // Only a complete scan says which tokens trade. One with a failed batch
+  // would leave the next refresh blind to the tokens in that batch.
+  if (fullScanDue && failedBatches === 0) {
+    knownPoolAddresses = [...pairs.keys()]
+    lastFullScanAt = Date.now()
   }
   return { pairs, warnings }
 }
